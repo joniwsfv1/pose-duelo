@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pose Duelo</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<style>
+:root{--bg:#2a1f6b;--panel:#3a2d8f;--ink:#fff7e0;--yel:#ffd23f;--pink:#ff4d8d;--mint:#3fe0c5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.4 Nunito,sans-serif;min-height:100vh}
+h1,h2,.big{font-family:Bungee,sans-serif;font-weight:400;margin:0}
+main{max-width:980px;margin:0 auto;padding:20px}
+.hide{display:none!important}
+h1{font-size:clamp(40px,9vw,84px);color:var(--yel);text-shadow:4px 4px 0 var(--pink);line-height:1}
+p.sub{max-width:52ch;font-size:18px}
+.card{background:var(--panel);border:3px solid var(--ink);border-radius:18px;padding:18px;box-shadow:6px 6px 0 #0006}
+.row{display:flex;gap:14px;flex-wrap:wrap}.row>*{flex:1 1 280px}
+input{width:100%;padding:12px;border-radius:10px;border:3px solid var(--ink);background:#1b1450;color:var(--ink);font:800 18px Nunito;margin:8px 0}
+button{font:400 18px Bungee;padding:12px 18px;border-radius:12px;border:3px solid var(--ink);background:var(--yel);color:#2a1f6b;cursor:pointer;box-shadow:4px 4px 0 var(--pink)}
+button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--pink)}
+button:focus-visible,input:focus-visible{outline:4px solid var(--mint)}
+button.alt{background:var(--mint)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.stage{display:grid;grid-template-columns:1fr 240px;gap:14px;margin-top:14px}
+@media(max-width:700px){.stage{grid-template-columns:1fr}}
+.cam{position:relative;border-radius:18px;overflow:hidden;border:3px solid var(--ink);background:#000;aspect-ratio:4/3}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.count{position:absolute;inset:0;display:grid;place-items:center;font:400 min(30vw,200px) Bungee;color:var(--yel);text-shadow:6px 6px 0 var(--pink);pointer-events:none}
+.bar{height:16px;border-radius:9px;background:#1b1450;border:2px solid var(--ink);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--mint)}
+.pose{text-align:center}
+.pose canvas{background:#1b1450;border-radius:14px;width:100%;max-width:220px}
+ol{padding-left:22px;margin:6px 0}
+li.me{color:var(--yel)}
+.code{font:400 40px Bungee;color:var(--mint);letter-spacing:4px}
+#msg{min-height:24px;color:var(--yel)}
+@media(prefers-reduced-motion:no-preference){.count{animation:pop .5s ease-out}}
+@keyframes pop{from{transform:scale(1.4);opacity:.3}}
+.wheelWrap{position:relative;width:min(80vw,380px);aspect-ratio:1;margin:26px auto}
+#wheel{position:absolute;inset:0;border-radius:50%;border:6px solid var(--ink);transition:transform 4.5s cubic-bezier(.12,.7,.1,1)}
+#wheel span{position:absolute;left:50%;top:50%;width:46%;margin-top:-9px;transform-origin:0 50%;text-align:right;font:400 13px Bungee;color:#2a1f6b}
+.ptr{position:absolute;left:50%;top:-18px;margin-left:-14px;border:14px solid transparent;border-top:30px solid var(--ink);z-index:2}
+#remotes{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.tile{position:relative;width:min(100%,260px);aspect-ratio:4/3;border-radius:14px;overflow:hidden;border:3px solid var(--ink);background:#000}
+.tile video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.tile b{position:absolute;left:8px;bottom:6px;background:var(--pink);padding:2px 8px;border-radius:8px;font:400 13px Bungee}
+.pose img{width:100%;max-width:220px;border-radius:14px;margin-bottom:8px}
+.pose p{margin:8px 0 0;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>Pose Duelo</h1>
+<p class="sub">Crie uma sala, chame os amigos e imite o boneco. A câmera confere cada pose. Quem acertar mais poses vence.</p>
+
+<section id="home" class="row">
+  <div class="card">
+    <h2>Criar sala</h2>
+    <input id="nameA" placeholder="Seu nome" maxlength="14">
+    <button id="create">Criar sala</button>
+  </div>
+  <div class="card">
+    <h2>Entrar numa sala</h2>
+    <input id="nameB" placeholder="Seu nome" maxlength="14">
+    <input id="codeIn" placeholder="Código da sala" maxlength="5" style="text-transform:uppercase">
+    <button id="join" class="alt">Entrar</button>
+  </div>
+  <div class="card">
+    <h2>Treinar sozinho</h2>
+    <p>Treino com bonecos de palito, só para testar a câmera e as poses.</p>
+    <input id="nameC" placeholder="Seu nome" maxlength="14">
+    <button id="solo" class="alt">Treinar</button>
+  </div>
+</section>
+<p id="msg" role="status"></p>
+
+<section id="lobby" class="card hide">
+  <h2>Sala</h2>
+  <p>Passe este código aos amigos:</p>
+  <div class="code" id="roomCode"></div>
+  <ol id="plist"></ol>
+  <button id="start" class="hide">Começar jogo</button>
+  <p id="wait" class="hide">Esperando o dono da sala começar…</p>
+</section>
+
+<section id="wheel-sec" class="card hide" style="text-align:center">
+  <h2>Sorteando o filme</h2>
+  <div class="wheelWrap"><div class="ptr"></div><div id="wheel"></div></div>
+  <div class="big" id="wheelRes" style="font-size:32px;color:var(--yel)"></div>
+</section>
+
+<section id="game" class="hide">
+  <div class="row" style="align-items:center">
+    <h2 id="roundTxt">Rodada 1</h2>
+    <div class="bar" aria-label="Acerto da pose"><i id="fill"></i></div>
+  </div>
+  <div class="stage">
+    <div class="cam">
+      <video id="vid" playsinline muted></video>
+      <canvas id="ov"></canvas>
+      <div class="count" id="count"></div>
+    </div>
+    <div>
+      <div class="card pose"><h2 id="poseName">Pose</h2><img id="sceneImg" class="hide" alt="Cena"><canvas id="fig" width="220" height="300"></canvas><p id="sceneTxt"></p></div>
+      <div class="card" style="margin-top:14px"><h2>Placar</h2><ol id="board"></ol></div>
+    </div>
+  </div>
+  <div id="remotes" aria-label="Câmeras dos amigos"></div>
+</section>
+</main>
+
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
+const $=id=>document.getElementById(id);
+const say=t=>$('msg').textContent=t||'';
+
+/* Poses: ângulos (graus, tela espelhada, 0=direita, 90=baixo) de 8 segmentos:
+   braço esq (alto, ante), braço dir, perna esq (coxa, canela), perna dir */
+const POSES=[
+ {n:'Estrela',a:[-135,-135,-45,-45,115,115,65,65]},
+ {n:'Letra T',a:[180,180,0,0,90,90,90,90]},
+ {n:'Mãos ao alto',a:[-105,-105,-75,-75,90,90,90,90]},
+ {n:'Vitória',a:[-135,-135,-45,-45,90,90,90,90]},
+ {n:'Estátua',a:[-90,-90,0,0,90,90,90,90]},
+ {n:'Braço direito no ar',a:[90,90,-90,-90,100,100,80,80]},
+ {n:'Abertura de pernas',a:[180,180,0,0,115,115,65,65]},
+ {n:'Cumprimento',a:[90,90,-90,-45,90,90,90,90]}
+];
+/* Filmes: cada cena tem a pose (mesma ordem dos ângulos acima).
+   Para mostrar uma imagem sua da cena, preencha img:'caminho.jpg' */
+const MOVIES=[
+ {n:'Titanic',s:[
+  {n:'Rei do mundo',d:'Na proa do navio, de braços abertos, sentindo o vento.',a:[-170,-170,-10,-10,90,90,90,90]},
+  {n:'Parada no convés',d:'Rose parada, braços soltos ao lado do corpo, olhando o mar.',a:[100,100,80,80,92,92,88,88]},
+  {n:'Mão no coração',d:'Uma mão no peito, o outro braço solto.',a:[100,100,90,-150,90,90,90,90]},
+  {n:'Adeus no ar',d:'Um braço levantado, acenando para o navio.',a:[100,100,-90,-90,90,90,90,90]}]},
+ {n:'Rocky',s:[
+  {n:'Topo da escada',d:'Punhos no ar, comemorando no topo da escadaria.',a:[-135,-100,-45,-80,100,100,80,80]},
+  {n:'Guarda de boxe',d:'Cotovelos baixos, punhos na frente do rosto.',a:[110,-80,70,-100,100,100,80,80]},
+  {n:'Braço aberto',d:'Um braço estendido para o lado, o outro solto.',a:[180,180,90,90,100,100,80,80]},
+  {n:'Vitória',d:'Os dois braços em V para o alto.',a:[-135,-135,-45,-45,90,90,90,90]}]},
+ {n:'Karate Kid',s:[
+  {n:'Pose da garça',d:'Equilíbrio em uma perna, braços abertos como asas.',a:[-150,-150,-30,-30,90,90,25,95]},
+  {n:'Postura de luta',d:'Pés firmes, mãos à frente do peito.',a:[110,-60,70,-120,100,100,80,80]},
+  {n:'Defesa no alto',d:'Um braço sobe para bloquear, o outro fica baixo.',a:[-70,-110,90,90,95,95,85,85]},
+  {n:'Garça invertida',d:'Agora em pé sobre a outra perna, braços abertos.',a:[-150,-150,-30,-30,155,85,90,90]}]},
+ {n:'Esqueceram de Mim',s:[
+  {n:'O grito',d:'As duas mãos nas bochechas, boca aberta.',a:[110,-45,70,-135,90,90,90,90]},
+  {n:'Susto no alto',d:'Braços para o alto, assustado.',a:[-100,-100,-80,-80,90,90,90,90]},
+  {n:'Mãos na cabeça',d:'Mãos na cabeça, cotovelos para fora.',a:[-120,-20,-60,-160,90,90,90,90]},
+  {n:'Surpresa',d:'Braços abertos e pernas afastadas.',a:[-160,-160,-20,-20,110,110,70,70]}]},
+ {n:'Super-heróis',s:[
+  {n:'Mãos na cintura',d:'Pose de herói, peito aberto, mãos na cintura.',a:[125,55,55,125,100,100,80,80]},
+  {n:'Voo',d:'Um punho para o alto, o outro junto ao corpo.',a:[90,90,-90,-90,90,90,90,90]},
+  {n:'Palmas abertas',d:'Palmas para baixo, preparando o disparo.',a:[135,135,45,45,100,100,80,80]},
+  {n:'Time reunido',d:'Braços para cima em comemoração.',a:[-135,-135,-45,-45,110,110,70,70]}]},
+ {n:'O Rei Leão',s:[
+  {n:'O Rei é apresentado',d:'Os dois braços erguidos, apresentando o filhote.',a:[-95,-95,-85,-85,90,90,90,90]},
+  {n:'Na Pedra do Rei',d:'Parado no alto, firme, braços soltos.',a:[95,95,85,85,100,100,80,80]},
+  {n:'Rugido',d:'Braços abertos para baixo, peito para frente.',a:[150,150,30,30,110,110,70,70]},
+  {n:'Hakuna Matata',d:'Mãos na nuca, relaxado.',a:[-120,-20,-60,-160,90,90,90,90]}]}
+];
+const L=[[11,13,15,23,25,27],[12,14,16,24,26,28]]; // esq da tela = lado esquerdo da pessoa
+let RN=5;const ROUNDS=5,HOLD=6,GRACE=1.5,PASS=70;
+const dAng=(a,b)=>{let d=Math.abs(a-b)%360;return d>180?360-d:d};
+const ang=(p,q)=>Math.atan2(q.y-p.y,(1-q.x)-(1-p.x))*180/Math.PI;
+
+function drawFigure(c,angles,color='#ffd23f'){
+  const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+  g.lineCap='round';g.lineJoin='round';g.strokeStyle=color;g.fillStyle=color;g.lineWidth=12;
+  const sh=[[85,95],[135,95]],hp=[[95,185],[125,185]];
+  const seg=(p,a,len)=>{const r=a*Math.PI/180;return[p[0]+Math.cos(r)*len,p[1]+Math.sin(r)*len]};
+  const line=(a,b)=>{g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()};
+  line(sh[0],sh[1]);line([85,95],[95,185]);line([135,95],[125,185]);line(hp[0],hp[1]);
+  line([110,95],[110,185]);
+  g.beginPath();g.arc(110,55,24,0,7);g.fill();
+  [[0,sh[0],0],[1,sh[1],2]].forEach(([s,p,i])=>{
+    const e=seg(p,angles[i],50);line(p,e);line(e,seg(e,angles[i+1],48));});
+  [[hp[0],4],[hp[1],6]].forEach(([p,i])=>{
+    const k=seg(p,angles[i],55);line(p,k);line(k,seg(k,angles[i+1],55));});
+}
+function scorePose(lm,pose){
+  const vis=L.flat().every(i=>lm[i]&&(lm[i].visibility??1)>0.5);
+  if(!vis)return 0;
+  const m=[[0,1,2],[2,3,4]]; let tot=0;
+  const got=[];
+  for(const s of[0,1]){const [sh,el,wr,hi,kn,an]=L[s];
+    got.push(ang(lm[sh],lm[el]),ang(lm[el],lm[wr]));}
+  const leg=[];
+  for(const s of[0,1]){const [sh,el,wr,hi,kn,an]=L[s];
+    leg.push(ang(lm[hi],lm[kn]),ang(lm[kn],lm[an]));}
+  const all=[got[0],got[1],got[2],got[3],leg[0],leg[1],leg[2],leg[3]];
+  all.forEach((v,i)=>tot+=Math.max(0,1-dAng(v,pose.a[i])/50));
+  return tot/8;
+}
+
+/* ---------- câmera e IA ---------- */
+let landmarker,stream;
+async function startCam(){
+  say('Ligando a câmera e carregando a IA…');
+  stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});
+  $('vid').srcObject=stream;await $('vid').play();
+  if(!landmarker){
+    const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const opt=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:d},runningMode:"VIDEO",numPoses:1});
+    try{landmarker=await PoseLandmarker.createFromOptions(fs,opt("GPU"))}
+    catch{landmarker=await PoseLandmarker.createFromOptions(fs,opt("CPU"))}
+  }
+  say('');
+}
+let lastLM=null;
+function loop(){
+  const v=$('vid');
+  if(landmarker&&v.readyState>=2){
+    const r=landmarker.detectForVideo(v,performance.now());
+    lastLM=r.landmarks&&r.landmarks[0]||null;
+    const c=$('ov');c.width=v.videoWidth;c.height=v.videoHeight;
+    const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+    if(lastLM){g.strokeStyle='#3fe0c5';g.lineWidth=5;g.lineCap='round';
+      [[11,13],[13,15],[12,14],[14,16],[11,12],[23,24],[11,23],[12,24],[23,25],[25,27],[24,26],[26,28]].forEach(([a,b])=>{
+        g.beginPath();g.moveTo(lastLM[a].x*c.width,lastLM[a].y*c.height);g.lineTo(lastLM[b].x*c.width,lastLM[b].y*c.height);g.stroke()});}
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- rede (PeerJS) ---------- */
+let peer,conns=[],hostConn=null,isHost=false,me='',players={}; // players[nome]={pts:[],total}
+const send=(m)=>{if(isHost)conns.forEach(c=>c.open&&c.send(m));else hostConn&&hostConn.open&&hostConn.send(m)};
+const rcode=()=>Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join('');
+const PFX='poseduelo-';
+function show(id){['home','lobby','wheel-sec','game'].forEach(x=>$(x).classList.toggle('hide',x!==id))}
+function renderLobby(){
+  $('plist').innerHTML=Object.keys(players).map(n=>`<li class="${n===me?'me':''}">${n}</li>`).join('');
+}
+function renderBoard(){
+  const arr=Object.entries(players).map(([n,p])=>[n,p.pts.reduce((a,b)=>a+b,0)+(p.bonus||0),p.pts.length]).sort((a,b)=>b[1]-a[1]);
+  $('board').innerHTML=arr.map(([n,t,k])=>`<li class="${n===me?'me':''}">${n}: ${t} pts (${k}/${RN})</li>`).join('');
+}
+function handle(m,from){
+  if(m.t==='join'&&isHost){
+    let n=m.name;while(players[n])n+='*';
+    players[n]={pts:[],id:m.id};from.pname=n;if(n!==m.name)from.send({t:'name',name:n});broadcastPlayers();
+  }else if(m.t==='players'){players=m.players;renderLobby();renderBoard()}
+  else if(m.t==='name'){me=m.name}
+  else if(m.t==='start'){runGame(m)}
+  else if(m.t==='result'&&isHost){
+    const p=players[from.pname];if(!p)return;p.pts[m.r]=m.pts;if(m.bonus)p.bonus=m.bonus;broadcastPlayers();
+  }
+}
+function broadcastPlayers(){send({t:'players',players});renderLobby();renderBoard()}
+function wire(c){
+  c.on('data',m=>handle(m,c));
+  c.on('close',()=>{if(isHost&&c.pname){delete players[c.pname];broadcastPlayers()}});
+}
+
+$('create').onclick=async()=>{
+  me=($('nameA').value||'Jogador').trim();isHost=true;
+  const code=rcode();peer=new Peer(PFX+code);setupCalls();
+  peer.on('open',()=>{
+    players={[me]:{pts:[],id:peer.id}};$('roomCode').textContent=code;show('lobby');
+    $('start').classList.remove('hide');renderLobby();
+  });
+  peer.on('connection',c=>{conns.push(c);wire(c);});
+  peer.on('error',e=>say('Erro na sala: '+e.type));
+};
+$('join').onclick=()=>{
+  me=($('nameB').value||'Jogador').trim();isHost=false;
+  const code=$('codeIn').value.trim().toUpperCase();if(!code)return say('Digite o código da sala.');
+  peer=new Peer();setupCalls();
+  peer.on('open',()=>{
+    hostConn=peer.connect(PFX+code,{reliable:true});
+    hostConn.on('open',()=>{wire(hostConn);hostConn.send({t:'join',name:me,id:peer.id});$('roomCode').textContent=code;show('lobby');$('wait').classList.remove('hide')});
+  });
+  peer.on('error',e=>say(e.type==='peer-unavailable'?'Sala não encontrada.':'Erro de conexão: '+e.type));
+};
+$('solo').onclick=()=>{me=($('nameC').value||'Jogador').trim();isHost=true;players={[me]:{pts:[]}};runGame({mode:'solo',poses:pick()})};
+$('start').onclick=()=>{const g=newGame();send(g);runGame(g)};
+const newGame=()=>({t:'start',mode:'movie',movie:Math.random()*MOVIES.length|0});
+const pick=()=>[...POSES.keys()].sort(()=>Math.random()-.5).slice(0,ROUNDS);
+
+/* ---------- jogo ---------- */
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let running=false,calls=[],pending=[];
+function setupCalls(){peer.on('call',c=>{if(stream&&stream.active){c.answer(stream);attach(c)}else pending.push(c)})}
+function attach(c){calls.push(c);c.on('stream',v=>addRemote(c.peer,v));c.on('close',()=>dropRemote(c.peer))}
+const nameOf=id=>Object.keys(players).find(n=>players[n].id===id)||'Amigo';
+function addRemote(id,st){
+  let t=$('r-'+id);
+  if(!t){t=document.createElement('div');t.className='tile';t.id='r-'+id;t.innerHTML='<video playsinline autoplay muted></video><b></b>';$('remotes').append(t)}
+  t.querySelector('b').textContent=nameOf(id);const v=t.querySelector('video');v.srcObject=st;v.play().catch(()=>{});
+}
+function dropRemote(id){const t=$('r-'+id);t&&t.remove()}
+function callFriends(){
+  pending.forEach(c=>{c.answer(stream);attach(c)});pending=[];
+  if(!peer||!peer.id)return;
+  Object.values(players).forEach(p=>{if(p.id&&p.id!==peer.id&&peer.id<p.id)attach(peer.call(p.id,stream))});
+}
+const WCOL=['#ffd23f','#ff4d8d','#3fe0c5','#ff9f43','#8ec5ff','#c9a0ff'];
+async function spin(idx){
+  show('wheel-sec');const n=MOVIES.length,seg=360/n,w=$('wheel');
+  w.style.transition='none';w.style.transform='rotate(0deg)';
+  w.style.background='conic-gradient('+MOVIES.map((m,i)=>`${WCOL[i%6]} ${i*seg}deg ${(i+1)*seg}deg`).join(',')+')';
+  w.innerHTML=MOVIES.map((m,i)=>`<span style="transform:rotate(${(i+.5)*seg-90}deg)">${m.n}</span>`).join('');
+  $('wheelRes').textContent='Girando…';
+  void w.offsetWidth;
+  w.style.transition='';w.style.transform=`rotate(${360*5-(idx+.5)*seg}deg)`;
+  await wait(4800);$('wheelRes').textContent=MOVIES[idx].n;await wait(1800);
+}
+async function runGame(m){
+  if(running)return;running=true;
+  let rounds,title='Treino';
+  if(m.mode==='movie'){const mv=MOVIES[m.movie];rounds=mv.s;title=mv.n}else rounds=m.poses.map(i=>({...POSES[i],d:'Pose de treino com boneco de palito.'}));
+  RN=rounds.length;
+  calls.forEach(c=>c.close());calls=[];$('remotes').innerHTML='';
+  const camP=startCam().then(()=>true,()=>false);
+  if(m.mode==='movie')await spin(m.movie);
+  show('game');
+  if(!await camP){running=false;show('home');return say('Não consegui abrir a câmera. Permita o acesso e tente de novo.')}
+  say('');
+  Object.values(players).forEach(p=>{p.pts=[];p.bonus=0});renderBoard();
+  if(!runGame.started){runGame.started=true;loop()}
+  callFriends();
+  let okCount=0,total=0;
+  for(let r=0;r<rounds.length;r++){
+    const pose=rounds[r];
+    $('roundTxt').textContent=`${title}: cena ${r+1} de ${RN}`;
+    $('poseName').textContent=pose.n;$('sceneTxt').textContent=pose.d||'';
+    const im=$('sceneImg');if(pose.img){im.src=pose.img;im.classList.remove('hide')}else im.classList.add('hide');
+    drawFigure($('fig'),pose.a);$('fill').style.width='0';
+    for(let s=3;s>0;s--){$('count').textContent=s;await wait(1000)}
+    $('count').textContent='JÁ!';await wait(700);$('count').textContent='';
+    const t0=performance.now(),samples=[];
+    while((performance.now()-t0)/1000<HOLD){
+      const el=(performance.now()-t0)/1000,sc=lastLM?scorePose(lastLM,pose):0;
+      if(el>GRACE)samples.push(sc);
+      $('fill').style.width=(sc*100)+'%';
+      $('count').textContent=Math.ceil(HOLD-el);
+      await wait(100);
+    }
+    const avg=samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:0;
+    const pts=Math.round(avg*100),ok=pts>=PASS;total++;if(ok)okCount++;
+    $('count').style.fontSize='min(14vw,90px)';$('count').textContent=ok?`✔ ${pts} pts`:`✘ ${pts} pts`;
+    players[me].pts[r]=pts;
+    if(isHost){broadcastPlayers()}else send({t:'result',r,pts});
+    await wait(1800);$('count').textContent='';$('count').style.fontSize='';
+  }
+  const bonus=okCount===total?100:0;
+  if(bonus){players[me].bonus=bonus;if(isHost)broadcastPlayers();else send({t:'result',r:total-1,pts:players[me].pts[total-1],bonus})}
+  $('roundTxt').textContent=bonus?`${title}: todas as cenas! +100 pontos`:`${title}: ${okCount} de ${total} cenas certas`;
+  renderBoard();running=false;
+  stream.getTracks().forEach(t=>t.stop());
+  if(isHost){
+    const b=document.createElement('button');b.textContent=peer?'Nova partida':'Treinar de novo';
+    b.onclick=()=>{b.remove();if(peer){const g=newGame();send(g);runGame(g)}else runGame({mode:'solo',poses:pick()})};
+    $('roundTxt').after(b);
+  }
+}
+</script>
+</body>
+</html>
